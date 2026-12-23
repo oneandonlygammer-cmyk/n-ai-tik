@@ -6,6 +6,42 @@
     <title>N AI TIK</title>
 
     <style>
+      #historySidebar {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 250px;
+        height: 100vh;
+        background: #111;
+        color: white;
+        padding: 20px;
+        overflow-y: auto;
+        z-index: 1000;
+      }
+
+      #historySidebar h2 {
+        font-size: 20px;
+        margin-bottom: 20px;
+      }
+
+      #historySidebar button {
+        width: 100%;
+        padding: 12px;
+        background: #292929;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+
+      #historyList {
+        margin-top: 15px;
+      }
+
+      #historyList button {
+        margin-bottom: 8px;
+        text-align: left;
+      }
       * {
         box-sizing: border-box;
       }
@@ -128,6 +164,11 @@
   </head>
 
   <body>
+    <div id="historySidebar">
+      <h2>📚 Chat History</h2>
+      <button onclick="newChat()">+ New Chat</button>
+      <div id="historyList"></div>
+    </div>
     <div class="sidebar">
       <div class="logo">
         <img
@@ -171,25 +212,93 @@
 
     <script>
       let messages = [];
+      let currentChatId = Date.now();
+
+      function saveHistory() {
+        let history = JSON.parse(localStorage.getItem("chatHistory") || "[]");
+
+        const index = history.findIndex((chat) => chat.id === currentChatId);
+
+        const chatData = {
+          id: currentChatId,
+          title: messages.find((m) => m.role === "user")?.content || "New Chat",
+          messages: messages,
+        };
+
+        if (index >= 0) {
+          history[index] = chatData;
+        } else if (messages.length > 0) {
+          history.unshift(chatData);
+        }
+
+        localStorage.setItem("chatHistory", JSON.stringify(history));
+        renderHistory();
+      }
+
+      function renderHistory() {
+        const list = document.getElementById("historyList");
+        list.innerHTML = "";
+
+        const history = JSON.parse(localStorage.getItem("chatHistory") || "[]");
+
+        history.forEach((chat) => {
+          const button = document.createElement("button");
+          button.textContent = chat.title.slice(0, 25);
+          button.style.marginBottom = "8px";
+
+          button.onclick = () => openChat(chat.id);
+
+          list.appendChild(button);
+        });
+      }
+
+      function openChat(id) {
+        const history = JSON.parse(localStorage.getItem("chatHistory") || "[]");
+        const selected = history.find((chat) => chat.id === id);
+
+        if (!selected) return;
+
+        currentChatId = selected.id;
+        messages = [...selected.messages];
+
+        const chat = document.getElementById("chat");
+        chat.innerHTML = "";
+
+        messages.forEach((message) => {
+          addMessage(
+            message.role === "user" ? "You" : "N AI TIK",
+            message.content,
+          );
+        });
+      }
+
       function startVoice() {
-        const recognition = new (
-          window.SpeechRecognition || window.webkitSpeechRecognition
-        )();
+        const SpeechRecognition =
+          window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        if (!SpeechRecognition) {
+          alert("Voice recognition is not supported in this browser.");
+          return;
+        }
+
+        const recognition = new SpeechRecognition();
 
         recognition.lang = "en-US";
         recognition.continuous = false;
         recognition.interimResults = false;
 
         recognition.onresult = function (event) {
-          const text = event.results[0][0].transcript;
-          document.getElementById("userInput").value = text;
+          document.getElementById("userInput").value =
+            event.results[0][0].transcript;
         };
 
         recognition.onerror = function (event) {
           alert("Voice error: " + event.error);
         };
+
         recognition.start();
       }
+
       async function sendMessage() {
         const input = document.getElementById("userInput");
         const text = input.value.trim();
@@ -202,6 +311,8 @@
 
         addMessage("You", text);
         input.value = "";
+
+        saveHistory();
 
         const loading = addMessage("N AI TIK", "Thinking...");
 
@@ -217,7 +328,11 @@
           const data = await response.json();
 
           loading.textContent = "N AI TIK: " + (data.reply || data.error);
+
           if (data.reply) {
+            messages.push({ role: "assistant", content: data.reply });
+            saveHistory();
+
             const speakButton = document.createElement("button");
             speakButton.textContent = "🔊 শুনুন";
             speakButton.style.marginTop = "10px";
@@ -240,10 +355,8 @@
                 window.speechSynthesis.speak(speech);
               }
             };
+
             loading.appendChild(speakButton);
-          }
-          if (data.reply) {
-            messages.push({ role: "assistant", content: data.reply });
           }
         } catch (error) {
           loading.textContent = "N AI TIK: Connection error!";
@@ -265,13 +378,17 @@
 
       function newChat() {
         messages = [];
+        currentChatId = Date.now();
+
         document.getElementById("chat").innerHTML = `
-        <div class="welcome" id="welcome">
-            <h1>Welcome to N AI TIK ✦</h1>
-            <p>What can I help you with today?</p>
-        </div>
-    `;
+    <div class="welcome" id="welcome">
+      <h1>Welcome to N AI TIK ✦</h1>
+      <p>What can I help you with today?</p>
+    </div>
+  `;
       }
+
+      renderHistory();
     </script>
   </body>
 </html>
